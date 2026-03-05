@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>FFmpeg Transcoder — Session 5</title>
+  <style>
+    /* ── Reset & base ─────────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:       #0f1117;
+      --surface:  #1a1d27;
+      --border:   #2a2d3a;
+      --accent:   #5865f2;
+      --green:    #3ba55d;
+      --red:      #ed4245;
+      --text:     #e3e5e8;
+      --muted:    #72767d;
+      --mono:     "Fira Code", "Cascadia Code", monospace;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 2rem 1rem;
+    }
+
+    /* ── Layout ───────────────────────────────────────────────────────────── */
+    header {
+      width: 100%;
+      max-width: 780px;
+      margin-bottom: 2rem;
+    }
+
+    header h1 {
+      font-size: 1.6rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+    }
+
+    header h1 span { color: var(--accent); }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 0.3rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.5rem;
+      width: 100%;
+      max-width: 780px;
+      margin-bottom: 1.2rem;
+    }
+
+    .card h2 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      font-size: 0.75rem;
+    }
+
+    /* ── Drop zone ────────────────────────────────────────────────────────── */
+    #drop-zone {
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      padding: 2.5rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    #drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(88, 101, 242, 0.06);
+    }
+
+    #drop-zone p { color: var(--muted); font-size: 0.9rem; }
+    #drop-zone strong { color: var(--text); }
+    #file-input { display: none; }
+
+    /* ── Form controls ────────────────────────────────────────────────────── */
+    .row {
+      display: flex;
+      gap: 1rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      flex: 1;
+      min-width: 160px;
+    }
+
+    label { font-size: 0.8rem; color: var(--muted); }
+
+    select, input[type="text"], input[type="number"] {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.9rem;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    select:focus, input:focus { border-color: var(--accent); }
+
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 0.6rem 1.4rem;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    button:hover { opacity: 0.85; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ── Info panel ───────────────────────────────────────────────────────── */
+    #info-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+      gap: 0.75rem;
+    }
+
+    .info-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.6rem 0.9rem;
+    }
+
+    .info-item .key   { font-size: 0.7rem; color: var(--muted); margin-bottom: 0.2rem; }
+    .info-item .value { font-size: 0.95rem; font-family: var(--mono); }
+
+    /* ── Command preview ──────────────────────────────────────────────────── */
+    #cmd-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.9rem 1rem;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      color: #a8d8a8;
+      word-break: break-all;
+      white-space: pre-wrap;
+    }
+
+    /* ── Log ──────────────────────────────────────────────────────────────── */
+    #log {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.9rem 1rem;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      height: 160px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    .log-line { color: var(--muted); }
+    .log-line.ok   { color: var(--green); }
+    .log-line.err  { color: var(--red); }
+    .log-line.info { color: var(--text); }
+
+    /* ── Note ─────────────────────────────────────────────────────────────── */
+    .note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 0.6rem;
+      border-left: 3px solid var(--accent);
+      padding-left: 0.6rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>FFmpeg <span>Transcoder</span></h1>
+  <p>APP Factory · Session 5 — Video Transcoding</p>
+</header>
+
+<!-- ── File picker ─────────────────────────────────────────────────────────── -->
+<div class="card">
+  <h2>1 · Select a video</h2>
+  <div id="drop-zone">
+    <p><strong>Drop a video file here</strong> or click to browse</p>
+    <p style="margin-top:0.4rem; font-size:0.75rem;">Supports: MP4, MKV, AVI, MOV, WebM</p>
+  </div>
+  <input type="file" id="file-input" accept="video/*" />
+</div>
+
+<!-- ── File info ───────────────────────────────────────────────────────────── -->
+<div class="card" id="info-card" style="display:none">
+  <h2>2 · File info</h2>
+  <div id="info-grid"></div>
+</div>
+
+<!-- ── Settings ───────────────────────────────────────────────────────────── -->
+<div class="card">
+  <h2>3 · Conversion settings</h2>
+  <div class="row">
+    <div class="field">
+      <label>Output format</label>
+      <select id="fmt">
+        <option value="mp4">MP4 (H.264 + AAC)</option>
+        <option value="mkv">MKV (H.264 + AAC)</option>
+        <option value="webm">WebM (VP8 + Vorbis)</option>
+        <option value="avi">AVI (MPEG-4 + MP3)</option>
+        <option value="mov">MOV (H.264 + AAC)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Resolution</label>
+      <select id="res">
+        <option value="">Keep original</option>
+        <option value="1920:1080">1080p</option>
+        <option value="1280:720">720p</option>
+        <option value="854:480">480p</option>
+        <option value="640:360">360p</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Quality (CRF 0–51)</label>
+      <!-- ROUGH EDGE: no explanation of what CRF means shown to the user -->
+      <input type="number" id="crf" value="23" min="0" max="51" />
+    </div>
+    <div class="field">
+      <label>Preset</label>
+      <!-- ROUGH EDGE: preset options aren't explained anywhere -->
+      <select id="preset">
+        <option value="ultrafast">ultrafast</option>
+        <option value="fast" selected>fast</option>
+        <option value="medium">medium</option>
+        <option value="slow">slow</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- ── Command preview ──────────────────────────────────────────────────── -->
+  <label style="display:block; margin-bottom:0.4rem;">Generated FFmpeg command</label>
+  <div id="cmd-box">Select a file to see the command.</div>
+  <p class="note">
+    This is the exact command that <code>transcode.py</code> will run.
+    You can copy it and run it directly in your terminal.
+  </p>
+</div>
+
+<!-- ── Log ─────────────────────────────────────────────────────────────────── -->
+<div class="card">
+  <h2>4 · Output</h2>
+  <div id="log">
+    <span class="log-line info">Waiting…</span>
+  </div>
+  <div style="margin-top:1rem; display:flex; gap:0.8rem; align-items:center; flex-wrap:wrap;">
+    <button id="run-btn" disabled>▶ Run (see note)</button>
+    <button id="clear-btn" style="background:var(--border);">Clear log</button>
+  </div>
+  <!--
+    ROUGH EDGE / SESSION DISCUSSION:
+    Browsers cannot execute ffmpeg or write to the filesystem for security reasons.
+    The "Run" button here only simulates the command log.
+    In a real desktop app, you'd use Electron, Tauri, or a local Python server.
+    What would you need to add to make this actually work?
+  -->
+  <p class="note" style="margin-top:0.8rem;">
+    ⚠ Browsers can't run FFmpeg directly. The "Run" button simulates the log.
+    Use <code>transcode.py</code> or <code>batch.sh</code> in your terminal for real conversion.
+  </p>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────────────────────────────────────
+let selectedFile = null;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DOM refs
+// ─────────────────────────────────────────────────────────────────────────────
+const dropZone  = document.getElementById("drop-zone");
+const fileInput = document.getElementById("file-input");
+const infoCard  = document.getElementById("info-card");
+const infoGrid  = document.getElementById("info-grid");
+const cmdBox    = document.getElementById("cmd-box");
+const logEl     = document.getElementById("log");
+const runBtn    = document.getElementById("run-btn");
+const clearBtn  = document.getElementById("clear-btn");
+const fmtSel    = document.getElementById("fmt");
+const resSel    = document.getElementById("res");
+const crfInput  = document.getElementById("crf");
+const presetSel = document.getElementById("preset");
+
+// ─────────────────────────────────────────────────────────────────────────────
+// File handling
+// ─────────────────────────────────────────────────────────────────────────────
+dropZone.addEventListener("click", () => fileInput.click());
+
+dropZone.addEventListener("dragover", e => {
+  e.preventDefault();
+  dropZone.classList.add("drag-over");
+});
+
+dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+
+dropZone.addEventListener("drop", e => {
+  e.preventDefault();
+  dropZone.classList.remove("drag-over");
+  const file = e.dataTransfer.files[0];
+  if (file) handleFile(file);
+});
+
+fileInput.addEventListener("change", () => {
+  if (fileInput.files[0]) handleFile(fileInput.files[0]);
+});
+
+function handleFile(file) {
+  selectedFile = file;
+
+  // Show file info
+  infoCard.style.display = "block";
+  infoGrid.innerHTML = "";
+
+  const items = {
+    "Filename":  file.name,
+    "Size":      formatBytes(file.size),
+    "MIME type": file.type || "unknown",
+    "Last modified": new Date(file.lastModified).toLocaleDateString(),
+  };
+
+  // ROUGH EDGE: we can't actually read codec/resolution without ffprobe
+  // The browser's File API gives us very limited metadata.
+  // TODO: Could we get more info using the HTMLVideoElement trick?
+  for (const [k, v] of Object.entries(items)) {
+    infoGrid.innerHTML += `
+      <div class="info-item">
+        <div class="key">${k}</div>
+        <div class="value">${v}</div>
+      </div>`;
+  }
+
+  runBtn.disabled = false;
+  updateCommand();
+  logLine(`Loaded: ${file.name}`, "info");
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Command builder
+// ─────────────────────────────────────────────────────────────────────────────
+function updateCommand() {
+  if (!selectedFile) { cmdBox.textContent = "Select a file to see the command."; return; }
+
+  const fmt    = fmtSel.value;
+  const res    = resSel.value;
+  const crf    = crfInput.value;
+  const preset = presetSel.value;
+  const input  = `input/${selectedFile.name}`;
+  const base   = selectedFile.name.replace(/\.[^.]+$/, "");
+  const output = `output/${base}.${fmt}`;
+
+  const codecMap = {
+    mp4:  ["-c:v libx264", "-c:a aac"],
+    mkv:  ["-c:v libx264", "-c:a aac"],
+    webm: ["-c:v libvpx",  "-c:a libvorbis"],
+    avi:  ["-c:v mpeg4",   "-c:a libmp3lame"],
+    mov:  ["-c:v libx264", "-c:a aac"],
+  };
+
+  const [vc, ac] = codecMap[fmt] ?? ["-c:v libx264", "-c:a aac"];
+  const scalePart = res ? `\\\n  -vf scale=${res}` : "";
+
+  cmdBox.textContent =
+    `ffmpeg -i "${input}" \\\n` +
+    `  ${vc} -preset ${preset} -crf ${crf} \\\n` +
+    `  ${ac} -b:a 128k${scalePart} \\\n` +
+    `  "${output}"`;
+}
+
+[fmtSel, resSel, crfInput, presetSel].forEach(el => el.addEventListener("change", updateCommand));
+crfInput.addEventListener("input", updateCommand);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Simulated run
+// ─────────────────────────────────────────────────────────────────────────────
+runBtn.addEventListener("click", () => {
+  if (!selectedFile) return;
+
+  runBtn.disabled = true;
+  logLine("─────────────────────────────", "");
+  logLine(`[ffmpeg] Starting transcode of "${selectedFile.name}"…`, "info");
+
+  // Simulate the kind of log lines ffmpeg actually produces
+  const lines = [
+    "ffmpeg version 6.1.1 Copyright (c) 2000-2023 the FFmpeg developers",
+    `Input #0, mov,mp4,m4a…, from '${selectedFile.name}'`,
+    "  Duration: 00:02:34.07, start: 0.000000, bitrate: 4213 kb/s",
+    "    Stream #0:0: Video: h264, yuv420p, 1920x1080, 30 fps",
+    "    Stream #0:1: Audio: aac, 48000 Hz, stereo, 192 kb/s",
+    "Output #0: " + fmtSel.value,
+    "Press [q] to quit…",
+    "frame=  120 fps= 80 q=23.0 size=    2048kB time=00:00:04 bitrate=3891.2kbits/s",
+    "frame=  480 fps= 95 q=23.0 size=    8192kB time=00:00:16 bitrate=4024.0kbits/s",
+    "frame= 1200 fps=102 q=23.0 size=   20480kB time=00:00:40 bitrate=4192.0kbits/s",
+    "frame= 2400 fps= 98 q=23.0 size=   40960kB time=00:01:20 bitrate=4182.3kbits/s",
+    "frame= 4620 fps=100 q=23.0 size=   77824kB time=00:02:34 bitrate=4134.2kbits/s",
+    "video:72140kB audio:3011kB subtitle:0kB other streams:0kB",
+  ];
+
+  let i = 0;
+  const interval = setInterval(() => {
+    if (i < lines.length) {
+      logLine(lines[i++]);
+    } else {
+      clearInterval(interval);
+      logLine("[DONE] Transcode complete (simulated). Run transcode.py for real output.", "ok");
+      runBtn.disabled = false;
+    }
+  }, 200);
+});
+
+clearBtn.addEventListener("click", () => { logEl.innerHTML = ""; });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────────────────────────────────
+function logLine(text, cls = "log-line") {
+  const span = document.createElement("span");
+  span.className = `log-line ${cls}`;
+  span.textContent = text;
+  logEl.appendChild(span);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 ** 2) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / 1024 ** 2).toFixed(2) + " MB";
+}
+</script>
+
+</body>
+</html>
