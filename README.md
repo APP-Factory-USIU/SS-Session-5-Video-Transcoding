@@ -11,9 +11,8 @@ A command-line video transcoder that can:
 - Resize video to a target resolution
 - Extract audio tracks
 - Generate optimised GIFs from video clips
-- Batch-process a whole folder of videos
 
-We'll build it in **Python** (with a helper **Bash** script and a companion **HTML** UI), wrapping calls to `ffmpeg` — one of the most powerful open-source multimedia tools in existence.
+We'll build it in **Python**, wrapping calls to `ffmpeg` — one of the most powerful open-source multimedia tools in existence.
 
 ---
 
@@ -108,12 +107,14 @@ python3 --version
 
 ```
 .
-├── transcode.py     ← Main Python script (4 commands: probe, convert, audio, gif)
-├── batch.sh         ← Bash script to bulk-convert a whole folder
-├── index.html       ← Browser UI that previews the ffmpeg command
+├── transcode.py     ← ✅ SESSION FOCUS — Python script (4 commands: probe, convert, audio, gif)
+├── batch.sh         ← ⚙ Out of scope for this session (Bash batch processor — explore independently)
+├── index.html       ← ⚙ Out of scope for this session (browser UI — explore independently)
 ├── input/           ← Put your source videos here
 └── output/          ← Converted files land here
 ```
+
+> `batch.sh` and `index.html` are included in the repo for reference and independent exploration, but all session activity will be focused on `transcode.py`.
 
 ---
 
@@ -255,77 +256,20 @@ python3 transcode.py gif input/sample.mp4 output/clip.gif 00:00:02 4
 
 ---
 
-### batch.sh
-
-The Bash script adds one useful pattern — iterating over files and building FFmpeg commands dynamically:
-
-```bash
-for INPUT_FILE in "${VIDEO_FILES[@]}"; do
-    BASENAME="${FILENAME%.*}"          # strip extension
-    OUTPUT_FILE="${OUTPUT_DIR}/${BASENAME}.${TARGET_FORMAT}"
-
-    ffmpeg -y -i "$INPUT_FILE" \
-        -c:v libx264 -preset fast -crf 23 \
-        -c:a aac -b:a 128k \
-        $SCALE_FILTER \
-        "$OUTPUT_FILE"
-done
-```
-
-`${FILENAME%.*}` is a Bash parameter expansion that strips everything from the last `.` onwards — a clean way to get the base name without an extension.
-
-**Try it:**
-```bash
-chmod +x batch.sh
-
-# Convert everything in ./input to WebM
-./batch.sh webm
-
-# Convert to MP4 at 720p
-./batch.sh mp4 720
-```
-
----
-
-### index.html
-
-The HTML file is a **browser-only UI** — it can't actually run FFmpeg (browsers have no access to the filesystem or system programs for security reasons). What it *does* do:
-
-- Preview the exact FFmpeg command based on your chosen settings
-- Demonstrate what real FFmpeg log output looks like
-- Show file metadata using the browser's `File` API
-
-Open it by double-clicking the file, or serve it locally:
-
-```bash
-python3 -m http.server 8000
-# Then visit http://localhost:8000
-```
-
-> **Session discussion:** What would we need to add to make this UI actually run FFmpeg? Think about Electron, Tauri, or a local Python web server (Flask/FastAPI).
-
----
-
 ## 6. Rough Edges to Improve (Session Challenges)
 
-The code was left intentionally incomplete. Here are things to fix or add:
+The code was left intentionally incomplete. Here are things to fix or add during the session:
 
-**In `transcode.py`:**
+**In `transcode.py` ← session focus:**
 - [ ] `probe_video()` prints data but doesn't return it — make it return a dict so callers can use the data
 - [ ] Add a progress bar by parsing FFmpeg's `time=HH:MM:SS` output lines
 - [ ] Add `--dry-run` flag that prints the command without running it
 - [ ] Clean up partial output files if FFmpeg fails
 - [ ] Let the user pass `--preset` and `--crf` as CLI arguments
 
-**In `batch.sh`:**
-- [ ] Print total saved space in the summary (compare input vs output sizes)
-- [ ] Warn (don't silently skip) when an output file already exists
-- [ ] Add a `--parallel N` flag to run N conversions at once using `&` and `wait`
-
-**In `index.html`:**
-- [ ] Show resolution and codec info by loading the file into a hidden `<video>` element
-- [ ] Add a drag-and-drop reorder for a batch queue
-- [ ] Connect it to a local Python server (Flask) so it can actually trigger real transcodes
+**Out of scope (explore independently):**
+- `batch.sh` — print total saved space, warn on skip, add `--parallel N` flag
+- `index.html` — read codec info via a hidden `<video>` element, connect to a local Flask server to trigger real transcodes
 
 ---
 
@@ -370,9 +314,6 @@ ffmpeg -i input.mp4 -ss 00:00:05 -frames:v 1 frame.jpg
 
 **`height/width not divisible by 2`**
 → Use `-2` instead of a hardcoded height in your scale filter: `-vf scale=1280:-2`.
-
-**Permission denied on batch.sh**
-→ Run `chmod +x batch.sh` first.
 
 ---
 
